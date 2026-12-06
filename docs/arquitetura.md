@@ -24,8 +24,12 @@ GitHub Pages (site estático)          navegador de cada pessoa                 
   File System), com entrada e saída por .zip. A alça da pasta fica no IndexedDB, então a página lembra
   a escolha; a permissão o navegador confirma com um clique.
 - **Sem banco de dados:** a verdade são os arquivos JSON na pasta. Filas, placar e conjuntos são
-  sempre recalculados deles (com cache por data de modificação e tamanho), e dão o mesmo resultado em
-  qualquer máquina. Nada que várias pessoas escrevam vai para um arquivo só.
+  sempre recalculados deles, e dão o mesmo resultado em qualquer máquina. Nada que várias pessoas
+  escrevam vai para um arquivo só. Rótulos e revisões nunca mudam depois de gravados, então o índice
+  (`nucleo/indice.js`) lê cada um uma vez por sessão e, depois, só lista as pastas e lê os nomes novos
+  (vários de cada vez); os outros arquivos são relidos quando mudam a data de modificação ou o tamanho.
+  A mesma leitura pedida duas vezes ao mesmo tempo divide o trabalho, e um arquivo que não abre em 10 s
+  fica de fora como "ainda sincronizando", em vez de prender a página.
 - **Cada pessoa no seu computador:** o que liga quem anota a quem revisa é a pasta sincronizada — um
   arquivo por pessoa e por versão, que o Drive leva de um computador para o outro (ou um .zip, sem
   Drive). As páginas paradas sem nada a fazer (`ui/vigia.js`) conferem a pasta de tempos em tempos e
@@ -78,7 +82,7 @@ GitHub Pages (site estático)          navegador de cada pessoa                 
 | `nucleo/campo.js` | o campo em qualquer medida — idêntico ao laboratório —, os 39 pontos que se marcam e a simetria de 180° |
 | `nucleo/trechos.js` | ler os trechos do vídeo como a pessoa escreve |
 | `nucleo/esquema.js`, `nucleo/formatos.js` | validação pelos JSON Schemas do Python e pelas regras entre campos |
-| `nucleo/pasta.js`, `nucleo/indice.js` | layout da pasta, escrita que nunca sobrescreve, índice com cache |
+| `nucleo/pasta.js`, `nucleo/indice.js` | layout da pasta, escrita que nunca sobrescreve, o índice que lê cada rótulo e revisão uma vez |
 | `nucleo/filas.js`, `nucleo/gabarito.js`, `nucleo/placar.js` | o que cada pessoa faz a seguir em cada tarefa, a comparação com o gabarito e a liberação, o placar e a concordância |
 | `nucleo/regiao.js` | a região da placa no recorte: o polígono em pixels (a mesma conta do Python) |
 | `nucleo/camera.js` | a câmera de um quadro pelos pontos (homografia, focal e pose, refino), a conferência deixando um ponto de fora e a medida do campo — o modelo de câmera do laboratório, sem a distorção |
@@ -96,7 +100,7 @@ GitHub Pages (site estático)          navegador de cada pessoa                 
 | `ui/tarefa.js` | o que as duas tarefas têm em comum: abrir a imagem (o quadro ou o recorte), descartar, confirmar, os avisos |
 | `ui/conferencia.js` | a conferência da câmera nas páginas: o rótulo que vale, a medida do campo guardada, os textos dos avisos e o campo desenhado por cima |
 | `ui/vista-*.js` | as páginas: central, importar, pontos, placas, revisões, gabarito e coordenação |
-| `ui/app.js`, `ui/armazenamento.js` | as rotas (`#/pontos`, `#/placas`, …; os endereços da 0.8 e da 0.9 levam às páginas novas) e onde fica a pasta (escolhida ou do navegador) |
+| `ui/app.js`, `ui/roteador.js`, `ui/armazenamento.js` | as rotas (`#/pontos`, `#/placas`, …; os endereços da 0.8 e da 0.9 levam às páginas novas), a troca de página que nunca espera a anterior terminar de abrir, e onde fica a pasta (escolhida ou do navegador) |
 | `ui/vigia.js`, `ui/tempo.js`, `ui/util.js` | pegar o que chega de outros computadores, o tempo ativo, utilidades |
 
 `nucleo/` e as contas de `video/` não dependem da página: rodam no Node (`node --test`) e no worker.

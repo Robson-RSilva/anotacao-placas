@@ -155,7 +155,7 @@ function quemTrabalhou(ip, item) {
  * revisado e, na dupla às cegas, as duas pessoas já anotaram.
  */
 function assentado(ip, item, dupla) {
-  const proprios = ip.rotulos.filter((a) => a.quadro === item && a.dados.corrige === null);
+  const proprios = ip.doQuadro(item).filter((a) => a.dados.corrige === null);
   if (proprios.some((a) => ip.ultimaRevisao(a.nome) === null)) return false;
   return !dupla || new Set(proprios.map((a) => a.pessoa)).size >= 2;
 }

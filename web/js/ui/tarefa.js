@@ -5,7 +5,7 @@
 import { MOTIVOS_DESCARTE } from "../nucleo/convencoes.js";
 import { MOTIVOS } from "../nucleo/formatos.js";
 import { REGRA, minimoDoTreino } from "../nucleo/gabarito.js";
-import { el, imagemDoArquivo } from "./util.js";
+import { el, imagemDoArquivo, numero } from "./util.js";
 
 /** O texto da caixa de descartar, por tarefa. */
 const DESCARTE = {
@@ -114,6 +114,26 @@ export async function abrirImagem(pasta, item) {
     throw new Error("A imagem não tem o tamanho que a fila diz.");
   }
   return aberta;
+}
+
+/**
+ * Espera `promessa` mostrando na caixa `vazio` (com o `painel` escondido) quantos arquivos da pasta já
+ * foram lidos: numa pasta grande a primeira leitura demora, e a tela não fica vazia nesse tempo.
+ */
+export async function esperandoLeitura(promessa, indice, { painel, vazio }, texto = "Lendo a pasta…") {
+  painel.hidden = true;
+  vazio.hidden = false;
+  const mostrar = () => {
+    const { lidos, total } = indice.progresso;
+    vazio.textContent = total ? `Lendo os arquivos da pasta: ${numero(lidos, 0)} de ${numero(total, 0)}…` : texto;
+  };
+  mostrar();
+  const relogio = setInterval(mostrar, 250);
+  try {
+    return await promessa;
+  } finally {
+    clearInterval(relogio);
+  }
 }
 
 /** "Devolvido na revisão: motivo — “comentário”". */

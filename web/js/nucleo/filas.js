@@ -40,7 +40,7 @@ export function emOrdemDaPessoa(itens, pessoa, partida) {
 
 /** Pessoas com rótulo próprio no quadro (sem contar as correções feitas na revisão). */
 export function quemAnotou(ip, quadro) {
-  return new Set(ip.rotulos.filter((a) => a.quadro === quadro && a.dados.corrige === null).map((a) => a.pessoa));
+  return new Set(ip.doQuadro(quadro).filter((a) => a.dados.corrige === null).map((a) => a.pessoa));
 }
 
 /** Quantas pessoas precisam anotar o quadro: duas na dupla às cegas, uma nos outros. */
@@ -55,8 +55,7 @@ export const precisam = (item) => (item.dupla ? 2 : 1);
  * mais recente (ADR-0014).
  */
 export function aprovado(ip, quadro) {
-  const doQuadro = ip.rotulos.filter((a) => a.quadro === quadro);
-  const candidatos = [...doQuadro].sort((x, y) => (x.pessoa < y.pessoa ? -1 : x.pessoa > y.pessoa ? 1 : x.versao - y.versao));
+  const candidatos = [...ip.doQuadro(quadro)].sort((x, y) => (x.pessoa < y.pessoa ? -1 : x.pessoa > y.pessoa ? 1 : x.versao - y.versao));
   let melhor = null;
   for (const a of candidatos) {
     let quando;
@@ -254,11 +253,13 @@ export async function proximo(indice, tarefa, pessoa, { treino: pedirTreino = fa
 
 /**
  * Rótulos da tarefa esperando revisão que a pessoa pode revisar: [{arquivo, rotulo, item}], na ordem das
- * partidas; `item` é o da fila (nas placas, com a região da placa).
+ * partidas; `item` é o da fila (nas placas, com a região da placa). `sinal` cancelado interrompe a conta.
  */
-export async function pendentesRevisao(indice, tarefa, pessoa) {
+export async function pendentesRevisao(indice, tarefa, pessoa, { sinal = null } = {}) {
   const out = [];
-  for (const { partida, fila, ip } of (await indice.partidasProntas(tarefa)).prontas) {
+  const { prontas } = await indice.partidasProntas(tarefa);
+  for (const { partida, fila, ip } of prontas) {
+    sinal?.throwIfAborted();
     const itemDe = new Map(fila.itens.map((it) => [it.quadro, it]));
     // as correções não são revisadas, e uma correção não esconde o rótulo da própria pessoa no quadro
     const aRevisar = [...ip.ultimosProprios().values()].filter((a) => {

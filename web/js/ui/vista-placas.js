@@ -11,7 +11,7 @@ import { REGRA, compararPlacas, motivoPlacas, verdadePlacas } from "../nucleo/ga
 import { mascaraDaRegiao } from "../nucleo/regiao.js";
 import { salvarEdicao, salvarRotulo } from "../nucleo/rotulos.js";
 import { Pintor, mapaDoResultado } from "./pintor.js";
-import { abrirImagem, caixas, escrevendo, parametros, textoDevolvido, textoLiberacao, textoPartiu } from "./tarefa.js";
+import { abrirImagem, caixas, escrevendo, esperandoLeitura, parametros, textoDevolvido, textoLiberacao, textoPartiu } from "./tarefa.js";
 import { TempoAtivo } from "./tempo.js";
 import { el, formatarTempo, mensagemDeErro } from "./util.js";
 import { vigiar } from "./vigia.js";
@@ -110,7 +110,7 @@ export function ligarFerramentas(raiz, $, pintorAtual) {
   return { mostrar, tecla };
 }
 
-export async function montar(raiz, ctx) {
+export async function montar(raiz, ctx, sinal) {
   const $ = (id) => el(id, raiz);
   const { pasta, indice } = ctx;
   const params = parametros();
@@ -126,6 +126,7 @@ export async function montar(raiz, ctx) {
   let salvando = false;
   let resultado = null; // depois de um item do teste: {minha, resposta, mapa, vendo}
   let vivo = true;
+  let primeiraVez = true;
   const tempo = new TempoAtivo({ aoTique: (s) => { $("tempo").textContent = formatarTempo(s); } });
   const ferramentas = ligarFerramentas(raiz, $, () => pintor);
 
@@ -199,7 +200,10 @@ export async function montar(raiz, ctx) {
     if (!pessoa) return mostrarVazio("Digite o seu código na página central.");
     if (editar) return abrirEdicao(pessoa);
     if (ver) return verResultado(pessoa);
-    const prox = await proximo(indice, "placas", pessoa, { treino: pedirTreino });
+    const pedido = proximo(indice, "placas", pessoa, { treino: pedirTreino });
+    // a primeira leitura da pasta pode demorar numa pasta grande: a tela diz o que está fazendo
+    const prox = primeiraVez ? await esperandoLeitura(pedido, indice, { painel: $("painel"), vazio: $("vazio") }) : await pedido;
+    primeiraVez = false;
     if (!vivo) return;
     if (!prox) {
       const sit = await situacao(indice, "placas", pessoa);
@@ -425,7 +429,7 @@ export async function montar(raiz, ctx) {
   const aoTrocarPessoa = (e) => {
     if ((e.key === null || e.key === "anotacao.pessoa") && item && ctx.pessoa() !== item.pessoa) abrirProximo();
   };
-  window.addEventListener("storage", aoTrocarPessoa);
+  window.addEventListener("storage", aoTrocarPessoa, { signal: sinal });
 
   $("salvar").onclick = salvar;
   $("descartar").onclick = descartar;
@@ -450,8 +454,8 @@ export async function montar(raiz, ctx) {
       descartar();
     }
   };
-  window.addEventListener("keydown", teclas);
-  window.addEventListener("keyup", teclas);
+  window.addEventListener("keydown", teclas, { signal: sinal });
+  window.addEventListener("keyup", teclas, { signal: sinal });
 
   await abrirProximo();
   const vigia = vigiar(ctx, () => !ver && !editar && !item && !salvando && !$("vazio").hidden, abrirProximo);

@@ -118,7 +118,7 @@ const CONCORDANCIA = {
   },
 };
 
-async function placarDaTarefa(indice, agora, tarefa, nomes) {
+async function placarDaTarefa(indice, agora, tarefa, nomes, sinal) {
   const { prontas, problemas } = await indice.partidasProntas(tarefa);
   const semana = agora.getTime() - 7 * DIA;
   const conta = new Map();
@@ -142,6 +142,7 @@ async function placarDaTarefa(indice, agora, tarefa, nomes) {
 
   const partidas = [];
   for (const p of prontas) {
+    sinal?.throwIfAborted();
     const { partida: pid, fila, ip } = p;
     for (const a of ip.rotulos) {
       const r = a.dados;
@@ -212,6 +213,7 @@ async function placarDaTarefa(indice, agora, tarefa, nomes) {
   const itensGab = await indice.itensGabarito(tarefa);
   const linhas = [];
   for (const cod of [...new Set([...nomes.keys(), ...conta.keys()])].sort()) {
+    sinal?.throwIfAborted();
     const s = c(cod);
     const daPessoa = gabaritoDaPessoa(itensGab, cod);
     const res = await resultados(indice, tarefa, cod, daPessoa);
@@ -248,12 +250,12 @@ async function placarDaTarefa(indice, agora, tarefa, nomes) {
 /**
  * Placar da equipe e progresso das partidas, um para cada tarefa: {pontos, placas, problemas}; em
  * cada tarefa, `equipe` tem uma linha por código e `partidas` uma por partida (nas placas, `sorteados`
- * são os recortes dos lotes dela).
+ * são os recortes dos lotes dela). `sinal` cancelado interrompe a conta (a pessoa saiu da página).
  */
-export async function calcularPlacar(indice, agora = new Date()) {
+export async function calcularPlacar(indice, agora = new Date(), { sinal = null } = {}) {
   const equipe = await indice.equipe();
   const nomes = new Map(equipe.membros.map((m) => [m.codigo, m.nome]));
-  const pontos = await placarDaTarefa(indice, agora, "pontos", nomes);
-  const placas = await placarDaTarefa(indice, agora, "placas", nomes);
+  const pontos = await placarDaTarefa(indice, agora, "pontos", nomes, sinal);
+  const placas = await placarDaTarefa(indice, agora, "placas", nomes, sinal);
   return { calculado_em: agora.toISOString(), pontos, placas, problemas: pontos.problemas };
 }

@@ -5,6 +5,39 @@ Formato de [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões
 
 ## [Não lançado]
 
+## [0.18.1] - 2026-12-06
+
+A página numa pasta grande. Com milhares de rótulos e revisões, a central ficava em "calculando…" e,
+indo para a revisão, o "← Central" mudava o endereço sem voltar para a página.
+
+### Corrigido
+
+- **A troca de página nunca fica presa** (`ui/roteador.js`). Até aqui, cada troca esperava a página
+  anterior terminar de abrir, e a revisão lia a fila antes de mostrar o primeiro item. Agora o clique mais
+  recente sempre vale: a página que ainda abria é abandonada (os atalhos de teclado dela saem na hora) e
+  fechada quando terminar.
+- **O índice lê cada rótulo e revisão uma vez só.** Esses arquivos nunca mudam depois de gravados (uma
+  mudança é uma versão nova, com outro nome), então as atualizações só listam as pastas e leem os nomes
+  novos; um nome que sai da pasta (o item foi excluído) sai também do índice. Antes, cada atualização da
+  central consultava cada arquivo de novo, duas vezes por tarefa (a fila de revisão e o placar), a cada 15 s,
+  e a revisão relia tudo antes de cada item.
+- A mesma leitura pedida duas vezes ao mesmo tempo divide o trabalho, e a primeira leitura abre 16
+  arquivos de cada vez. Num teste com 12.620 arquivos no Chrome, as tabelas da central passaram de 14 s para
+  5,6 s na primeira vez e para menos de meio segundo nas seguintes, e o "← Central" volta em 25 ms (antes,
+  até 18 s).
+- **Um arquivo que não abre em 10 s fica de fora** como "ainda sincronizando" (o Drive ainda trazendo, uma
+  pasta de rede travada), em vez de prender a página. Uma partida cujo manifesto não abre aparece nos
+  problemas da central.
+- **A primeira leitura mostra o que está fazendo**: a central diz quantos arquivos da pasta já leu, e as
+  páginas de marcar, pintar e revisar mostram "Lendo os arquivos da pasta: N de M…" em vez da tela vazia.
+- A central não começa uma atualização por cima de outra que ainda corre, e para a conta quando a pessoa
+  sai dela.
+- **A conferência da câmera não para mais a página.** A medida do campo usa uma amostra de até 200
+  quadros da partida (com 1.500 rótulos eram quase 4 s com a página parada; agora, menos de 1 s, com a
+  mesma medida a 10 cm), e numa partida com 200 rótulos ou mais só é refeita quando a lista muda mais de 10%.
+- As máscaras decodificadas ficam numa memória própria (as usadas há mais tempo saem primeiro), em vez de
+  o índice inteiro se esvaziar quando passava de 4.000 arquivos.
+
 ## [0.18.0] - 2026-11-13
 
 O detector de pontos na importação: os quadros já chegam com os pontos do modelo, para quem anota

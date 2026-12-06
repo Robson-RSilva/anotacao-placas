@@ -104,7 +104,7 @@ function ficha(pares, dl = document.createElement("dl")) {
   return dl;
 }
 
-export async function montar(raiz, ctx) {
+export async function montar(raiz, ctx, sinal) {
   const $ = (id) => el(id, raiz);
   const { pasta, indice } = ctx;
   const params = parametros();
@@ -1046,7 +1046,7 @@ export async function montar(raiz, ctx) {
     else return;
     e.preventDefault();
   };
-  window.addEventListener("keydown", teclas);
+  window.addEventListener("keydown", teclas, { signal: sinal });
 
   // ------------------------------------------------------------------ carregar
   async function recarregar() {

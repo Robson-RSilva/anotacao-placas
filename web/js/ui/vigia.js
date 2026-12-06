@@ -4,14 +4,15 @@
 
 /**
  * Chama `conferir()` a cada `ctx.intervaloAtualizar` ms, enquanto a aba está à vista e `ativa()` é
- * verdadeiro, e logo que a pessoa volta para a aba. Devolve {parar}.
+ * verdadeiro, e logo que a pessoa volta para a aba — nunca uma conferida por cima de outra que ainda
+ * corre. Devolve {agora, parar}: `agora()` confere já (a primeira vez, ao abrir a página).
  */
 export function vigiar(ctx, ativa, conferir) {
   let relogio = null;
   let ocupado = false;
   let parado = false;
-  const rodar = async () => {
-    if (parado || ocupado || document.visibilityState !== "visible" || !ativa()) return;
+  const rodar = async (forcar = false) => {
+    if (parado || ocupado || (!forcar && (document.visibilityState !== "visible" || !ativa()))) return;
     ocupado = true;
     try {
       await conferir();
@@ -32,6 +33,7 @@ export function vigiar(ctx, ativa, conferir) {
   document.addEventListener("visibilitychange", aoVoltar);
   agendar();
   return {
+    agora: () => rodar(true),
     parar() {
       parado = true;
       clearTimeout(relogio);

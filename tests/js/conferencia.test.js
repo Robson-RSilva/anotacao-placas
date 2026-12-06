@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { conferirQuadro, projetar } from "../../web/js/nucleo/camera.js";
 import { Molde, PONTOS_MARCAVEIS } from "../../web/js/nucleo/campo.js";
-import { campoDaPartida, camadaDoCampo, pontosQueValem, resumoDaConferencia, soRobustos, textoDoAviso } from "../../web/js/ui/conferencia.js";
+import { ROTULOS_PARA_TOLERAR, campoDaPartida, camadaDoCampo, pontosQueValem, resumoDaConferencia, soRobustos, textoDoAviso } from "../../web/js/ui/conferencia.js";
 
 function olharPara(C, alvo, hfov, w = 1280, h = 720) {
   const d = alvo.map((v, i) => v - C[i]);
@@ -53,4 +53,15 @@ test("sem a medida do campo, só valem os avisos robustos; o texto de cada um", 
   assert.ok(camada.linhas.length > 3);
   assert.equal(camada.setas.length, 1);
   assert.deepEqual(camada.setas[0].de, [fora[i].x, fora[i].y]);
+});
+
+test("numa partida com muitos rótulos, a medida do campo só é refeita quando a lista muda bastante", () => {
+  const rotulo = (nome) => ({ nome, pontos: PONTOS, largura: CAM.w, altura: CAM.h });
+  const muitos = Array.from({ length: ROTULOS_PARA_TOLERAR + 50 }, (_, i) => rotulo(`r${i}.json`));
+  const m = campoDaPartida("p-muitos", muitos);
+  assert.equal(campoDaPartida("p-muitos", [...muitos, rotulo("correcao.json")]), m); // uma correção a mais: a mesma
+  assert.notEqual(campoDaPartida("p-muitos", muitos.slice(0, 150)), m); // muito diferente: refeita
+  const poucos = muitos.slice(0, 3);
+  const mp = campoDaPartida("p-poucos", poucos);
+  assert.notEqual(campoDaPartida("p-poucos", [...poucos, rotulo("x.json")]), mp); // com poucos, cada rótulo conta
 });

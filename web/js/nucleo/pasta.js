@@ -79,6 +79,26 @@ export class Pasta {
   constructor(raiz) {
     this.raiz = raiz;
     this.nome = raiz.name || "pasta";
+    this._ouvintes = new Set();
+  }
+
+  /**
+   * Chama `fn(caminho)` depois de cada arquivo gravado ou apagado por aqui (numa pasta apagada inteira,
+   * com o caminho dela). Devolve como desligar. O índice usa para não servir o que esta página mudou.
+   */
+  aoMudar(fn) {
+    this._ouvintes.add(fn);
+    return () => this._ouvintes.delete(fn);
+  }
+
+  _avisar(caminho) {
+    for (const fn of this._ouvintes) {
+      try {
+        fn(caminho);
+      } catch (e) {
+        console.error(e);
+      }
+    }
   }
 
   // ------------------------------------------------------------------ layout
@@ -281,6 +301,7 @@ export class Pasta {
         if (!existia) await this.apagar(caminho).catch(() => {}); // não deixa um arquivo vazio para trás
         throw e;
       }
+      this._avisar(caminho);
       return caminho;
     });
   }
@@ -301,6 +322,7 @@ export class Pasta {
     if (!dir) return false;
     try {
       await dir.removeEntry(p[p.length - 1], { recursive: recursivo });
+      this._avisar(caminho);
       return true;
     } catch (e) {
       if (naoAchou(e)) return false;
@@ -352,8 +374,13 @@ export class Pasta {
 
   /** Arquivos de rótulo ou revisão de uma pasta: [{caminho, nome, quadro (o item), pessoa, versao, alca}]. */
   async listarArquivos(diretorio) {
+    return this.arquivosDe(diretorio, await this.listar(diretorio));
+  }
+
+  /** Os arquivos de rótulo ou revisão entre os itens já listados de uma pasta (como em `listarArquivos`). */
+  arquivosDe(diretorio, itens) {
     const out = [];
-    for (const item of await this.listar(diretorio)) {
+    for (const item of itens) {
       if (item.tipo !== "arquivo") continue;
       const r = lerNome(item.nome);
       if (r) out.push({ caminho: `${diretorio}/${item.nome}`, nome: item.nome, ...r, alca: item.alca });

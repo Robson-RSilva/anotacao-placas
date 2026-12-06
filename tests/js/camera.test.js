@@ -262,3 +262,12 @@ test("a câmera de um close (teleobjetiva, pouca perspectiva) sai mesmo com o ru
   const c = conferirQuadro(pontos, cam.w, cam.h);
   assert.ok(["ok", "sem_folga"].includes(c.nivel), c.nivel);
 });
+
+test("com muitos quadros, a medida do campo usa uma amostra fixa: a mesma medida, contando todos", () => {
+  const qs = quadros(120, { semente: 33, L: 102, W: 66, minimo: 5 });
+  const todos = medirCampo(qs, undefined, { maximo: Infinity });
+  const amostra = medirCampo(qs, undefined, { maximo: 40 });
+  assert.deepEqual([amostra.quadrosL, amostra.quadrosW], [todos.quadrosL, todos.quadrosW]);
+  assert.ok(Math.abs(amostra.L - todos.L) <= 0.3 && Math.abs(amostra.W - todos.W) <= 0.3, `${amostra.L}×${amostra.W} contra ${todos.L}×${todos.W}`);
+  assert.deepEqual(medirCampo(qs, undefined, { maximo: 40 }), amostra); // sempre a mesma amostra
+});

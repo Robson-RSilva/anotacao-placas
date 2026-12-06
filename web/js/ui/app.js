@@ -8,6 +8,7 @@ import { carregarEsquemas } from "../nucleo/formatos.js";
 import { Indice } from "../nucleo/indice.js";
 import { Pasta } from "../nucleo/pasta.js";
 import * as armazenamento from "./armazenamento.js";
+import { criarRoteador } from "./roteador.js";
 import { local, mensagemDeErro } from "./util.js";
 import * as central from "./vista-central.js";
 import * as coordenacao from "./vista-coordenacao.js";
@@ -127,20 +128,13 @@ const ctx = {
   },
 };
 
-let atual = null;
-let rodando = Promise.resolve();
-
-async function mostrar(nome, modulo) {
-  if (atual?.desmontar) {
-    try {
-      await atual.desmontar();
-    } catch (e) {
-      console.error(e);
-    }
-  }
-  atual = null;
-  // cada vista num invólucro próprio: o que uma vista desmontada ainda terminar de fazer (uma leitura
-  // da pasta que demorou) mexe nos elementos dela, já fora da página, e não nos da vista seguinte
+/**
+ * Põe a vista na página e espera ela montar. `sinal` é cancelado quando a pessoa vai para outra vista
+ * antes desta terminar de abrir (ou quando sai dela): as vistas ligam os atalhos de teclado com ele.
+ */
+async function mostrar([nome, modulo], sinal) {
+  // cada vista num invólucro próprio: o que uma vista abandonada ou desmontada ainda terminar de fazer
+  // (uma leitura da pasta que demorou) mexe nos elementos dela, já fora da página, e não nos da seguinte
   const raiz = document.createElement("div");
   raiz.className = "vista";
   raiz.append(document.getElementById(`tpl-${nome}`).content.cloneNode(true));
@@ -148,28 +142,24 @@ async function mostrar(nome, modulo) {
   for (const v of raiz.querySelectorAll("[data-versao]")) v.textContent = `v${VERSAO}`;
   document.body.className = modulo.CLASSE ?? "pagina-central";
   window.scrollTo(0, 0);
-  atual = (await modulo.montar(raiz, ctx)) ?? null;
+  return (await modulo.montar(raiz, ctx, sinal)) ?? null;
 }
 
+const roteador = criarRoteador({
+  abrir: mostrar,
+  aoErro: (e) => {
+    console.error(e);
+    mostrarErroGeral(mensagemDeErro(e));
+  },
+});
+
 function rotear() {
-  rodando = rodando.then(async () => {
-    const nome = location.hash.replace(/^#\/?/, "").split(/[?/]/)[0];
-    if (ANTIGAS[nome]) {
-      location.replace(location.hash.replace(nome, ANTIGAS[nome])); // o hashchange roteia de novo
-      return;
-    }
-    try {
-      if (!ctx.pasta) await mostrar("inicio", inicio);
-      else {
-        const [tpl, modulo] = ROTAS[nome] ?? ROTAS[""];
-        await mostrar(tpl, modulo);
-      }
-    } catch (e) {
-      console.error(e);
-      mostrarErroGeral(mensagemDeErro(e));
-    }
-  });
-  return rodando;
+  const nome = location.hash.replace(/^#\/?/, "").split(/[?/]/)[0];
+  if (ANTIGAS[nome]) {
+    location.replace(location.hash.replace(nome, ANTIGAS[nome])); // o hashchange roteia de novo
+    return Promise.resolve();
+  }
+  return roteador.ir(ctx.pasta ? ROTAS[nome] ?? ROTAS[""] : ["inicio", inicio]);
 }
 
 function mostrarErroGeral(texto) {

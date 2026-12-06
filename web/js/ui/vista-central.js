@@ -30,10 +30,14 @@ function textoDeFora(fora) {
   return soma.size ? ` Ficaram de fora: ${[...soma].map(([motivo, n]) => `${n} ${motivo}`).join(", ")}.` : "";
 }
 
-export async function montar(raiz, ctx) {
+export async function montar(raiz, ctx, sinal) {
   const { pasta, indice } = ctx;
   const $ = (id) => el(id, raiz);
   let vivo = true;
+  // a pessoa foi para outra página (mesmo antes desta terminar de abrir): o que ainda corre para
+  sinal?.addEventListener("abort", () => {
+    vivo = false;
+  });
   // monta a central de novo — a não ser que a pessoa já tenha ido para outra página
   const recarregar = () => {
     if (vivo && /^#?\/?$/.test(location.hash)) ctx.ir("#/");
@@ -181,8 +185,8 @@ export async function montar(raiz, ctx) {
     const [sp, sj, rp, rj] = await Promise.allSettled([
       situacao(indice, "pontos", pessoa),
       situacao(indice, "placas", pessoa),
-      pendentesRevisao(indice, "pontos", pessoa),
-      pendentesRevisao(indice, "placas", pessoa),
+      pendentesRevisao(indice, "pontos", pessoa, { sinal }),
+      pendentesRevisao(indice, "placas", pessoa, { sinal }),
     ]);
     if (!vivo) return;
     for (const [tarefa, r] of [["pontos", sp], ["placas", sj]]) {
@@ -280,10 +284,30 @@ export async function montar(raiz, ctx) {
     return td;
   };
 
+  /** Enquanto as tabelas ainda estão vazias: quantos arquivos da pasta já foram lidos. */
+  function mostrarLeitura() {
+    if (ultimoPlacar) return;
+    const { lidos, total } = indice.progresso;
+    const texto = total ? `calculando… lendo os arquivos da pasta: ${numero(lidos, 0)} de ${numero(total, 0)}` : "calculando…";
+    for (const tb of [tPartidas, tPlacar]) {
+      const td = tb.querySelector("td.sutil");
+      if (td) td.textContent = texto;
+    }
+  }
+
   async function preencherTabelas() {
+    const relogio = ultimoPlacar ? null : setInterval(mostrarLeitura, 250);
+    try {
+      await montarTabelas();
+    } finally {
+      clearInterval(relogio);
+    }
+  }
+
+  async function montarTabelas() {
     let pl;
     try {
-      pl = await calcularPlacar(indice);
+      pl = await calcularPlacar(indice, new Date(), { sinal });
     } catch (e) {
       if (!vivo) return;
       tPartidas.replaceChildren();
@@ -331,10 +355,11 @@ export async function montar(raiz, ctx) {
     mostrarPlacar();
   }
 
-  // o que outras pessoas fazem nos computadores delas chega pela pasta sincronizada
+  // o que outras pessoas fazem nos computadores delas chega pela pasta sincronizada; a primeira conta
+  // também passa pelo vigia, para nunca começar uma por cima de outra que ainda corre
   const atualizar = () => Promise.allSettled([atualizarSituacao(), preencherTabelas(), conferirCodigo()]);
-  atualizar();
   const vigia = vigiar(ctx, () => true, atualizar);
+  vigia.agora();
 
   // ------------------------------------------------------------------ lote de ouro das imagens aprovadas
   // as imagens aprovadas que ainda não foram para nenhum lote viram um lote de ouro novo (o mesmo que o

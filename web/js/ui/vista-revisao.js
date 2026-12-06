@@ -10,7 +10,7 @@ import { ConferenciaAoVivo } from "./conferencia.js";
 import { Mapa } from "./mapa.js";
 import { Marcador, textoCruzamento } from "./marcador.js";
 import { Pintor } from "./pintor.js";
-import { abrirImagem, caixas, escrevendo, textoSituacao } from "./tarefa.js";
+import { abrirImagem, caixas, escrevendo, esperandoLeitura, textoSituacao } from "./tarefa.js";
 import { TempoAtivo } from "./tempo.js";
 import { el, formatarTempo, local, mensagemDeErro, numero } from "./util.js";
 import { vigiar } from "./vigia.js";
@@ -18,7 +18,7 @@ import { ligarFerramentas } from "./vista-placas.js";
 
 const PARTIU = { nenhuma: "do zero", modelo: "de um modelo", rotulo_anterior: "da versão anterior (devolvida)", rotulo_revisado: "de uma revisão" };
 
-async function montarRevisao(raiz, ctx, tarefa) {
+async function montarRevisao(raiz, ctx, tarefa, sinal) {
   const $ = (id) => el(id, raiz);
   const { pasta, indice } = ctx;
   const pontos = tarefa === "pontos";
@@ -28,6 +28,11 @@ async function montarRevisao(raiz, ctx, tarefa) {
   let urlImagem = null;
   let enviando = false;
   let vivo = true;
+  let primeiraVez = true;
+  // a pessoa foi para outra página (mesmo antes desta terminar de abrir): o que ainda corre para
+  sinal?.addEventListener("abort", () => {
+    vivo = false;
+  });
   const tempo = new TempoAtivo({ aoTique: (s) => { $("tempo").textContent = formatarTempo(s); } });
   const camera = pontos ? new ConferenciaAoVivo($("camera"), indice) : null;
   $("motivo").replaceChildren(...Object.entries(MOTIVOS[tarefa]).map(([v, t]) => new Option(t, v)));
@@ -125,7 +130,10 @@ async function montarRevisao(raiz, ctx, tarefa) {
     if (tela) tela.somenteLeitura = true;
     const pessoa = ctx.pessoa();
     if (!pessoa) return mostrarVazio("Digite o seu código na página central.");
-    const pend = await pendentesRevisao(indice, tarefa, pessoa);
+    const pedido = pendentesRevisao(indice, tarefa, pessoa, { sinal });
+    // a primeira leitura da fila pode demorar numa pasta grande: a tela diz o que está fazendo
+    const pend = primeiraVez ? await esperandoLeitura(pedido, indice, { painel: $("painel"), vazio: $("vazio") }, "Lendo a fila de revisão…") : await pedido;
+    primeiraVez = false;
     if (!vivo) return;
     $("pendentes").textContent = pend.length ? `${pend.length} esperando revisão` : "";
     if (!pend.length) {
@@ -241,7 +249,7 @@ async function montarRevisao(raiz, ctx, tarefa) {
   const aoTrocarPessoa = (e) => {
     if ((e.key === null || e.key === "anotacao.pessoa") && atual && ctx.pessoa() !== atual.pessoa) abrirProximo();
   };
-  window.addEventListener("storage", aoTrocarPessoa);
+  window.addEventListener("storage", aoTrocarPessoa, { signal: sinal });
 
   $("aprovar").onclick = () => enviar({ decisao: "aprovar" });
   $("corrigir").onclick = () => modo("corrigir");
@@ -327,8 +335,8 @@ async function montarRevisao(raiz, ctx, tarefa) {
     else if (k === "c") modo("corrigir");
     else if (k === "d") modo("devolver");
   };
-  window.addEventListener("keydown", teclas);
-  window.addEventListener("keyup", teclas);
+  window.addEventListener("keydown", teclas, { signal: sinal });
+  window.addEventListener("keyup", teclas, { signal: sinal });
 
   await abrirProximo();
   // sem nada para revisar, a página confere sozinha se chegou algo (de outro computador, pelo Drive)
@@ -351,5 +359,5 @@ async function montarRevisao(raiz, ctx, tarefa) {
   };
 }
 
-export const revisaoPontos = { CLASSE: "pagina-editor", montar: (raiz, ctx) => montarRevisao(raiz, ctx, "pontos") };
-export const revisaoPlacas = { CLASSE: "pagina-editor", montar: (raiz, ctx) => montarRevisao(raiz, ctx, "placas") };
+export const revisaoPontos = { CLASSE: "pagina-editor", montar: (raiz, ctx, sinal) => montarRevisao(raiz, ctx, "pontos", sinal) };
+export const revisaoPlacas = { CLASSE: "pagina-editor", montar: (raiz, ctx, sinal) => montarRevisao(raiz, ctx, "placas", sinal) };

@@ -531,13 +531,22 @@ const AFIM = (() => {
 const TETO = 8; // px (ref. 960): um quadro com rótulo errado não puxa a medida mais do que isto
 
 /**
+ * Quantos quadros úteis, no máximo, entram na conta da medida (uma amostra fixa, espalhada pela lista).
+ * A busca refaz a homografia de cada quadro para cada medida candidata: com 1.500 rótulos, eram mais de
+ * 3 s com a página parada; com 200, a medida é a mesma a poucos centímetros.
+ */
+export const QUADROS_DA_MEDIDA = 200;
+
+/**
  * Mede o campo (comprimento L e largura W, em metros) pelos rótulos de uma partida: os quadros
  * [{pontos, largura, altura}] com 5 pontos ou mais no gramado em posição geral; a medida é a que deixa a
  * homografia de cada quadro mais justa (o erro de cada quadro tem teto, para um rótulo errado não puxar).
  * Só um quadro com pontos das duas metades, ou da lateral e da área, diz algo de L ou de W; sem nenhum,
  * fica a medida inicial. Devolve {L, W, quadrosL, quadrosW, antes, depois} (antes/depois: o erro médio).
+ * Com mais de `maximo` quadros úteis, a conta usa uma amostra deles (sempre a mesma para a mesma lista);
+ * `quadrosL` e `quadrosW` contam todos.
  */
-export function medirCampo(quadros, inicial = { L: 105, W: 68 }) {
+export function medirCampo(quadros, inicial = { L: 105, W: 68 }, { maximo = QUADROS_DA_MEDIDA } = {}) {
   const uteis = [];
   for (const q of quadros) {
     const chao = q.pontos.filter((p) => AFIM.has(p.ponto) && AFIM.get(p.ponto).X[2] === 0);
@@ -549,10 +558,15 @@ export function medirCampo(quadros, inicial = { L: 105, W: 68 }) {
     if (!variaL && !variaW) continue;
     uteis.push({ coef, destino: chao.map((p) => [p.x, p.y]), escala: REF / q.largura, variaL, variaW });
   }
-  /** O erro quadrático (px², ref. 960, com teto) de cada quadro útil com o campo L × W. */
+  // a amostra: até metade dos quadros que dizem algo de L e metade dos que dizem algo de W, espalhados
+  const espalhar = (lista, n) => (lista.length > n ? Array.from({ length: n }, (_, i) => lista[Math.floor((i * lista.length) / n)]) : lista);
+  const amostra = uteis.length > maximo
+    ? [...new Set([...espalhar(uteis.filter((q) => q.variaL), Math.ceil(maximo / 2)), ...espalhar(uteis.filter((q) => q.variaW), Math.floor(maximo / 2))])]
+    : uteis;
+  /** O erro quadrático (px², ref. 960, com teto) de cada quadro da amostra com o campo L × W. */
   const erros = (L, W, so = null) => {
     const out = [];
-    for (const q of uteis) {
+    for (const q of amostra) {
       if (so === "L" && !q.variaL) continue;
       if (so === "W" && !q.variaW) continue;
       const origem = q.coef.map((c) => [c.X[0] + (L - 105) * c.dX, c.X[1] + (W - 68) * c.dY]);

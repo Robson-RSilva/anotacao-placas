@@ -46,20 +46,41 @@ export function rotulosQueValem(ip) {
 
 const pausa = () => new Promise((r) => setTimeout(r, 0));
 
-const MEDIDAS = new Map();
+/**
+ * A partir de quantos rótulos uma partida guarda a medida do campo mesmo com a lista mudando um pouco,
+ * e quanto ela pode mudar (a fração dos nomes). Com poucos rótulos a conta é rápida e cada um conta (a
+ * medida passa a ser conhecida com 5 quadros úteis); com muitos, uma correção a mais não muda a medida,
+ * e refazer a conta a cada uma parava a página.
+ */
+export const ROTULOS_PARA_TOLERAR = 200;
+export const MUDANCA_TOLERADA = 0.1;
+
+const MEDIDAS = new Map(); // partida -> {nomes: Set, medida}
 
 /**
  * A medida do campo de uma partida pelos rótulos que valem ([{nome, pontos, largura, altura}]):
- * {L, W, quadrosL, quadrosW, conhecido}. Guardada pela lista de rótulos: muda quando um rótulo muda.
+ * {L, W, quadrosL, quadrosW, conhecido}. Guardada pela lista de rótulos: muda quando um rótulo muda —
+ * numa partida com muitos rótulos, só quando a lista muda bastante.
  */
 export function campoDaPartida(partida, rotulos) {
-  const chave = `${partida}|${rotulos.map((r) => r.nome).sort().join(",")}`;
-  if (MEDIDAS.has(chave)) return MEDIDAS.get(chave);
+  const nomes = new Set(rotulos.map((r) => r.nome));
+  const antes = MEDIDAS.get(partida);
+  if (antes && quaseIguais(antes.nomes, nomes)) return antes.medida;
   const m = medirCampo(rotulos.filter((r) => r.pontos.length >= 5));
-  const out = { ...m, conhecido: m.quadrosL >= MINIMO_PARA_MEDIR && m.quadrosW >= MINIMO_PARA_MEDIR };
-  if (MEDIDAS.size > 50) MEDIDAS.clear();
-  MEDIDAS.set(chave, out);
-  return out;
+  const medida = { ...m, conhecido: m.quadrosL >= MINIMO_PARA_MEDIR && m.quadrosW >= MINIMO_PARA_MEDIR };
+  MEDIDAS.delete(partida);
+  if (MEDIDAS.size >= 50) MEDIDAS.delete(MEDIDAS.keys().next().value); // a partida vista há mais tempo
+  MEDIDAS.set(partida, { nomes, medida });
+  return medida;
+}
+
+/** As duas listas de rótulos dão a mesma medida: iguais, ou grandes e quase iguais. */
+function quaseIguais(a, b) {
+  let diferentes = 0;
+  for (const n of b) if (!a.has(n)) diferentes += 1;
+  for (const n of a) if (!b.has(n)) diferentes += 1;
+  if (!diferentes) return true;
+  return Math.min(a.size, b.size) >= ROTULOS_PARA_TOLERAR && diferentes <= MUDANCA_TOLERADA * Math.max(a.size, b.size);
 }
 
 const CONFERENCIAS = new Map();
