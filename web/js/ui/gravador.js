@@ -81,9 +81,13 @@ export const gravador = {
     avisoGeral = fn;
   },
 
-  /** Resolve quando não houver mais gravação pendente. */
-  esperar() {
-    return quantas() ? new Promise((r) => esperas.push(r)) : Promise.resolve();
+  /** Resolve quando não houver mais gravação pendente (ou depois de `ms`, se demorar mais). */
+  esperar(ms = Infinity) {
+    if (!quantas()) return Promise.resolve();
+    return new Promise((r) => {
+      esperas.push(r);
+      if (Number.isFinite(ms)) setTimeout(r, ms);
+    });
   },
 };
 

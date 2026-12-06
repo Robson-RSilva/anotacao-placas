@@ -23,7 +23,9 @@ grande antes da próxima imagem aparecer.
   listagens e umas 15 consultas, todas por trás.
 - **A gravação por trás não perde nada em silêncio.** Se ela falhar, o aviso fica pelo menos 15 s na tela
   e o item volta para a fila. Se a página que pediu já foi fechada, o aviso vai para a barra de erros.
-  Fechar a aba com gravação pendente pede confirmação.
+  Fechar a aba com gravação pendente pede confirmação. Ao abrir, a central, a página da partida e as de
+  marcar, pintar e revisar esperam (até 10 s) o que a página anterior ainda grava antes de ler a pasta, e
+  os .zip esperam as gravações antes de montar a cópia.
 - **Conflitos continuam tratados.** A revisão confere, antes de gravar, se outra pessoa já revisou o
   rótulo — agora lendo só a partida dele, e não todas — e avisa quando a decisão não foi gravada por isso.
   Na marcação, o próximo item é refeito por trás a cada atualização (o que outras pessoas marcaram nesse

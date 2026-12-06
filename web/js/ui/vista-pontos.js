@@ -265,7 +265,9 @@ export async function montar(raiz, ctx, sinal) {
     if (editar) return abrirEdicao(pessoa);
     if (ver) return verResultado(pessoa);
     soltarPronto();
-    const pedido = proximo(indice, "pontos", pessoa, { treino: pedirTreino, pular: new Set(gravandoAqui) });
+    // ao abrir, o que outra página ainda grava por trás conta (sem esperar para sempre)
+    const antes = primeiraVez ? gravador.esperar(10_000) : Promise.resolve();
+    const pedido = antes.then(() => proximo(indice, "pontos", pessoa, { treino: pedirTreino, pular: new Set(gravandoAqui) }));
     // a primeira leitura da pasta pode demorar numa pasta grande: a tela diz o que está fazendo
     const prox = primeiraVez ? await esperandoLeitura(pedido, indice, { painel: $("painel"), vazio: $("vazio") }) : await pedido;
     primeiraVez = false;

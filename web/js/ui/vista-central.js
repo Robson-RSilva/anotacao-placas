@@ -7,6 +7,7 @@ import { FORA, gerarLoteReal } from "../nucleo/ouro.js";
 import { calcularPlacar } from "../nucleo/placar.js";
 import { exportarZip, importarZip, soDaPessoa } from "../nucleo/transferencia.js";
 import { espaco } from "./armazenamento.js";
+import { gravador } from "./gravador.js";
 import { baixar, carimbo, celula, el, formatarDuracao, linhaVazia, local, mensagemDeErro, numero } from "./util.js";
 import { vigiar } from "./vigia.js";
 
@@ -357,7 +358,10 @@ export async function montar(raiz, ctx, sinal) {
 
   // o que outras pessoas fazem nos computadores delas chega pela pasta sincronizada; a primeira conta
   // também passa pelo vigia, para nunca começar uma por cima de outra que ainda corre
-  const atualizar = () => Promise.allSettled([atualizarSituacao(), preencherTabelas(), conferirCodigo()]);
+  const atualizar = async () => {
+    await gravador.esperar(10_000); // o que a página anterior ainda grava por trás entra na conta
+    return Promise.allSettled([atualizarSituacao(), preencherTabelas(), conferirCodigo()]);
+  };
   const vigia = vigiar(ctx, () => true, atualizar);
   vigia.agora();
 
@@ -406,6 +410,10 @@ export async function montar(raiz, ctx, sinal) {
     $("res-pasta").textContent = t;
   };
   const exportar = async (filtro, nome) => {
+    if (gravador.pendentes) {
+      status("esperando as gravações por trás…"); // o .zip leva tudo, até a última decisão
+      await gravador.esperar(60_000);
+    }
     status("montando o .zip…");
     try {
       const { blob, n } = await exportarZip(pasta, filtro, (f) => status(`montando o .zip… ${Math.round(100 * f)}%`));

@@ -171,3 +171,15 @@ test("o aviso de uma gravação que falhou fica na tela mesmo com a pessoa segui
   tratar({ detail: 0 }); // o click() de um programa
   assert.equal(cliques.length, 2);
 });
+
+test("esperar as gravações tem limite: uma gravação que não termina não prende quem espera", async () => {
+  let soltar;
+  gravador.enfileirar({ descricao: "travada", gravar: () => new Promise((r) => (soltar = r)) });
+  const t = Date.now();
+  await gravador.esperar(30);
+  assert.ok(Date.now() - t < 1000);
+  assert.equal(gravador.pendentes, 1);
+  soltar();
+  await gravador.esperar();
+  assert.equal(gravador.pendentes, 0);
+});

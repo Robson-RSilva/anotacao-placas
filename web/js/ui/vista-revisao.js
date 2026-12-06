@@ -276,7 +276,8 @@ async function montarRevisao(raiz, ctx, tarefa, sinal) {
     if (tela) tela.somenteLeitura = true;
     const pessoa = ctx.pessoa();
     if (!pessoa) return mostrarVazio("Digite o seu código na página central.");
-    const pedido = lerFila(pessoa);
+    // o que outra página ainda grava por trás conta (sem esperar para sempre)
+    const pedido = gravador.esperar(10_000).then(() => lerFila(pessoa));
     // a primeira leitura da fila pode demorar numa pasta grande: a tela diz o que está fazendo
     const lida = primeiraVez ? await esperandoLeitura(pedido, indice, { painel: $("painel"), vazio: $("vazio") }, "Lendo a fila de revisão…") : await pedido;
     primeiraVez = false;

@@ -30,6 +30,7 @@ import { CAMPO_PADRAO, NIVEIS, camadaDoCampo, conferirPartida, conferirRotulo, p
 import { Marcador } from "./marcador.js";
 import { Pintor } from "./pintor.js";
 import { caixas, escrevendo, parametros, textoSituacao } from "./tarefa.js";
+import { gravador } from "./gravador.js";
 import { baixar, celula, el, formatarDuracao, imagemDoArquivo, linhaVazia, mensagemDeErro, numero } from "./util.js";
 
 const MINIATURA = 320; // px de largura das miniaturas
@@ -692,6 +693,10 @@ export async function montar(raiz, ctx, sinal) {
 
   // ------------------------------------------------------------------ a partida inteira
   $("baixar-partida").onclick = async () => {
+    if (gravador.pendentes) {
+      status("esperando as gravações por trás…");
+      await gravador.esperar(60_000);
+    }
     status("montando o .zip…");
     try {
       const prefixo = `${pasta.partida(pid)}/`;
@@ -1051,6 +1056,7 @@ export async function montar(raiz, ctx, sinal) {
   // ------------------------------------------------------------------ carregar
   async function recarregar() {
     try {
+      await gravador.esperar(10_000); // o que outra página ainda grava por trás aparece aqui
       dados = await carregarPartida(indice, pid);
     } catch (e) {
       mostrarErro(mensagemDeErro(e));
