@@ -110,9 +110,10 @@ const ehTreino = (g) => /treino/i.test(g.lote || "");
  * Os itens do gabarito que a pessoa ainda não fez, na ordem em que entram: os dos lotes de treino
  * primeiro no treino, e os outros primeiro nos escondidos (cada pessoa num sorteio próprio).
  */
-async function pendentesDoGabarito(indice, tarefa, pessoa, itens, treino) {
+async function pendentesDoGabarito(indice, tarefa, pessoa, itens, treino, pular = null) {
   const ip = await indice.partida(PARTIDA_GABARITO, tarefa);
   const feitos = new Set(ip.rotulos.filter((a) => a.pessoa === pessoa).map((a) => a.quadro));
+  for (const g of itens) if (pular?.has(`${PARTIDA_GABARITO}|${g.id}`)) feitos.add(g.id); // na tela ou ainda gravando
   const pendentes = new Aleatorio(`gabarito:${tarefa}:${pessoa}`).embaralhar(itens.filter((g) => !feitos.has(g.id)));
   const primeiro = (g) => (ehTreino(g) === treino ? 0 : 1);
   return pendentes.map((g, i) => ({ g, i })).sort((a, b) => primeiro(a.g) - primeiro(b.g) || a.i - b.i).map((x) => x.g);
@@ -192,15 +193,17 @@ async function montar(indice, tarefa, pessoa, { partida, manifesto: man, ip }, i
  * O próximo item da pessoa na tarefa, ou null. O item diz a partida (ou "gabarito"), o quadro (nas
  * placas, o recorte), a versão a gravar, o tamanho da imagem (e, nas placas, a região da placa), de
  * onde começa e se é treino. Com `{treino: true}`, só itens do gabarito, com o resultado na hora (o
- * "fazer o teste" da página do gabarito).
+ * "fazer o teste" da página do gabarito). `pular`: as chaves "partida|quadro" dos itens que não
+ * contam (o que está na tela, o que ainda está gravando por trás) — para preparar o seguinte.
  */
-export async function proximo(indice, tarefa, pessoa, { treino: pedirTreino = false } = {}) {
+export async function proximo(indice, tarefa, pessoa, { treino: pedirTreino = false, pular = null } = {}) {
+  const fora = (partida, quadro) => pular?.has(`${partida}|${quadro}`) ?? false;
   const regra = REGRA[tarefa];
   const itensGab = gabaritoDaPessoa(await indice.itensGabarito(tarefa), pessoa);
   const res = await resultados(indice, tarefa, pessoa, itensGab);
   const lib = liberacao(res, itensGab.length > 0, regra);
   if (pedirTreino || !lib.liberado) {
-    const pendentes = await pendentesDoGabarito(indice, tarefa, pessoa, itensGab, true);
+    const pendentes = await pendentesDoGabarito(indice, tarefa, pessoa, itensGab, true, pular);
     return pendentes.length ? itemDoGabarito(indice, tarefa, pessoa, pendentes[0], true) : null;
   }
 
@@ -220,6 +223,7 @@ export async function proximo(indice, tarefa, pessoa, { treino: pedirTreino = fa
   // 1) devolvidos primeiro: a última versão da pessoa no quadro voltou da revisão
   for (const p of prontas) {
     for (const item of p.fila.itens) {
+      if (fora(p.partida, item.quadro)) continue;
       const minhas = p.ip.versoes(item.quadro, pessoa).filter((a) => a.dados.corrige === null);
       if (!minhas.length) continue;
       const ultima = minhas[minhas.length - 1];
@@ -233,6 +237,7 @@ export async function proximo(indice, tarefa, pessoa, { treino: pedirTreino = fa
   // 2) o próximo item que ainda precisa de rótulo (e que a pessoa ainda não anotou)
   for (const p of candidato ? [] : prontas) {
     for (const item of emOrdemDaPessoa(p.fila.itens, pessoa, p.partida)) {
+      if (fora(p.partida, item.quadro)) continue;
       if (item.atribuido_a.length && !item.atribuido_a.includes(pessoa)) continue; // fila da 0.2
       const anotaram = quemAnotou(p.ip, item.quadro);
       if (anotaram.has(pessoa)) continue;
@@ -245,7 +250,7 @@ export async function proximo(indice, tarefa, pessoa, { treino: pedirTreino = fa
 
   const escondidosFeitos = treino < 0 ? 0 : res.length - treino;
   if (candidato && nReais >= INTERVALO_GABARITO * (escondidosFeitos + 1)) {
-    const pendentes = await pendentesDoGabarito(indice, tarefa, pessoa, itensGab, false);
+    const pendentes = await pendentesDoGabarito(indice, tarefa, pessoa, itensGab, false, pular);
     if (pendentes.length) return itemDoGabarito(indice, tarefa, pessoa, pendentes[0], false);
   }
   return candidato;
@@ -258,19 +263,34 @@ export async function proximo(indice, tarefa, pessoa, { treino: pedirTreino = fa
 export async function pendentesRevisao(indice, tarefa, pessoa, { sinal = null } = {}) {
   const out = [];
   const { prontas } = await indice.partidasProntas(tarefa);
-  for (const { partida, fila, ip } of prontas) {
+  for (const p of prontas) {
     sinal?.throwIfAborted();
-    const itemDe = new Map(fila.itens.map((it) => [it.quadro, it]));
-    // as correções não são revisadas, e uma correção não esconde o rótulo da própria pessoa no quadro
-    const aRevisar = [...ip.ultimosProprios().values()].filter((a) => {
-      if (a.pessoa === pessoa || (ip.revisoesDe.get(a.nome) || []).length) return false;
-      const item = itemDe.get(a.quadro);
-      if (!item) return false; // um item que não está na fila (o `anotacao validar` mostra)
-      // dupla às cegas: só depois dos dois rótulos (antes, quem revisasse poderia ser a segunda pessoa)
-      return !item.dupla || quemAnotou(ip, a.quadro).size >= 2;
-    });
-    aRevisar.sort((x, y) => (x.quadro < y.quadro ? -1 : x.quadro > y.quadro ? 1 : x.pessoa < y.pessoa ? -1 : 1));
-    for (const a of emOrdemDaPessoa(aRevisar, pessoa, partida)) out.push({ arquivo: a, rotulo: a.dados, item: itemDe.get(a.quadro) });
+    out.push(...pendentesDaPartida(p, pessoa));
   }
   return out;
+}
+
+/** Os rótulos de uma partida ({partida, fila, ip}) esperando revisão que a pessoa pode revisar, na ordem dela. */
+function pendentesDaPartida({ partida, fila, ip }, pessoa) {
+  const itemDe = new Map(fila.itens.map((it) => [it.quadro, it]));
+  // as correções não são revisadas, e uma correção não esconde o rótulo da própria pessoa no quadro
+  const aRevisar = [...ip.ultimosProprios().values()].filter((a) => {
+    if (a.pessoa === pessoa || (ip.revisoesDe.get(a.nome) || []).length) return false;
+    const item = itemDe.get(a.quadro);
+    if (!item) return false; // um item que não está na fila (o `anotacao validar` mostra)
+    // dupla às cegas: só depois dos dois rótulos (antes, quem revisasse poderia ser a segunda pessoa)
+    return !item.dupla || quemAnotou(ip, a.quadro).size >= 2;
+  });
+  aRevisar.sort((x, y) => (x.quadro < y.quadro ? -1 : x.quadro > y.quadro ? 1 : x.pessoa < y.pessoa ? -1 : 1));
+  return emOrdemDaPessoa(aRevisar, pessoa, partida).map((a) => ({ arquivo: a, rotulo: a.dados, item: itemDe.get(a.quadro) }));
+}
+
+/**
+ * O rótulo (`arquivo`) ainda espera a revisão da pessoa? Lê só a partida dele: antes de gravar, a
+ * revisão conferia isso relendo a fila inteira, todas as partidas.
+ */
+export async function revisaoPendente(indice, tarefa, pessoa, arquivo) {
+  const fila = await indice.filaDaTarefa(arquivo.partida, tarefa);
+  const ip = await indice.partida(arquivo.partida, tarefa);
+  return pendentesDaPartida({ partida: arquivo.partida, fila, ip }, pessoa).some((p) => p.arquivo.caminho === arquivo.caminho);
 }

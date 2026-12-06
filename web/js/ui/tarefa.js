@@ -116,6 +116,28 @@ export async function abrirImagem(pasta, item) {
   return aberta;
 }
 
+/** Um aviso que fica pelo menos `ms` na tela (uma gravação por trás que falhou), mesmo com a pessoa seguindo. */
+export function avisoQueFica(el, texto, ms = 15_000) {
+  el.textContent = texto;
+  el.dataset.fica = String(Date.now() + ms);
+}
+
+/** Limpa a linha de erro, a não ser que ela tenha um aviso que ainda deve ficar. */
+export function limparErro(el) {
+  if (Number(el.dataset.fica || 0) > Date.now()) return;
+  el.textContent = "";
+  delete el.dataset.fica;
+}
+
+/**
+ * O tratador de um botão que decide (salvar, aprovar…), sem o segundo clique de um clique duplo: com a
+ * próxima imagem entrando na hora, ele decidiria a seguinte sem ninguém ver.
+ */
+export const umClique = (fn) => (e) => {
+  if (e?.detail > 1) return;
+  return fn(e);
+};
+
 /**
  * Espera `promessa` mostrando na caixa `vazio` (com o `painel` escondido) quantos arquivos da pasta já
  * foram lidos: numa pasta grande a primeira leitura demora, e a tela não fica vazia nesse tempo.

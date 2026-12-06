@@ -80,6 +80,14 @@ export class Pasta {
     this.raiz = raiz;
     this.nome = raiz.name || "pasta";
     this._ouvintes = new Set();
+    // as pastas já abertas, pelo caminho: sem isso, cada leitura e cada gravação descia desde a raiz
+    // (partidas → partida → revisoes → pontos), umas 170 consultas por confirmação na revisão
+    this._dirs = new Map();
+  }
+
+  /** Esquece as pastas abertas de `caminho` para baixo (a pasta foi apagada, ou sumiu). */
+  _esquecer(caminho) {
+    for (const k of this._dirs.keys()) if (k === caminho || k.startsWith(`${caminho}/`)) this._dirs.delete(k);
   }
 
   /**
@@ -209,28 +217,46 @@ export class Pasta {
   // ------------------------------------------------------------------ operações básicas
   /** Alça da pasta no caminho (null se não existe e `criar` é falso). */
   async diretorio(caminho, { criar = false } = {}) {
+    if (!caminho) return this.raiz;
+    const guardada = this._dirs.get(caminho);
+    if (guardada) return guardada;
+    // desce a partir da pasta aberta mais funda do caminho
+    const p = partes(caminho);
     let d = this.raiz;
-    if (!caminho) return d;
-    for (const p of partes(caminho)) {
+    let k = 0;
+    for (let i = p.length - 1; i > 0; i--) {
+      const acima = this._dirs.get(p.slice(0, i).join("/"));
+      if (acima) {
+        d = acima;
+        k = i;
+        break;
+      }
+    }
+    for (let i = k; i < p.length; i++) {
       try {
-        d = await d.getDirectoryHandle(p, { create: criar });
+        d = await d.getDirectoryHandle(p[i], { create: criar });
       } catch (e) {
         if (naoAchou(e)) return null;
         throw e;
       }
+      this._dirs.set(p.slice(0, i + 1).join("/"), d);
     }
     return d;
   }
 
   async _alcaArquivo(caminho, { criar = false } = {}) {
     const p = partes(caminho);
-    const dir = await this.diretorio(p.slice(0, -1).join("/"), { criar });
+    const pai = p.slice(0, -1).join("/");
+    const dir = await this.diretorio(pai, { criar });
     if (!dir) return null;
     try {
       return await dir.getFileHandle(p[p.length - 1], { create: criar });
     } catch (e) {
-      if (naoAchou(e)) return null;
-      throw e;
+      if (!naoAchou(e)) throw e;
+      if (!criar) return null; // sem o arquivo (ou sem a pasta dele, que sumiu: dá no mesmo)
+      // a pasta aberta sumiu (apagada em outro computador): desce de novo desde a raiz, criando
+      this._esquecer(pai);
+      return (await this.diretorio(pai, { criar: true })).getFileHandle(p[p.length - 1], { create: true });
     }
   }
 
@@ -279,8 +305,14 @@ export class Pasta {
     const d = await this.diretorio(caminho);
     if (!d) return [];
     const out = [];
-    for await (const [nome, alca] of d.entries()) {
-      out.push({ nome, tipo: alca.kind === "directory" ? "pasta" : "arquivo", alca });
+    try {
+      for await (const [nome, alca] of d.entries()) {
+        out.push({ nome, tipo: alca.kind === "directory" ? "pasta" : "arquivo", alca });
+      }
+    } catch (e) {
+      if (!naoAchou(e)) throw e;
+      this._esquecer(caminho); // a pasta aberta sumiu
+      return [];
     }
     return out.sort((a, b) => (a.nome < b.nome ? -1 : a.nome > b.nome ? 1 : 0));
   }
@@ -322,6 +354,7 @@ export class Pasta {
     if (!dir) return false;
     try {
       await dir.removeEntry(p[p.length - 1], { recursive: recursivo });
+      this._esquecer(caminho);
       this._avisar(caminho);
       return true;
     } catch (e) {

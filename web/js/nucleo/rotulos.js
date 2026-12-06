@@ -6,7 +6,7 @@
 
 import { MANUAL, VERSAO, mascaraDe, nomeArquivo } from "./convencoes.js";
 import { arredondar } from "./estatistica.js";
-import { aprovado, pendentesRevisao } from "./filas.js";
+import { aprovado, revisaoPendente } from "./filas.js";
 import { TIPOS_DA_TAREFA, validar } from "./formatos.js";
 import { codificarPng } from "./png.js";
 import { foraDaRegiao, mascaraDaRegiao } from "./regiao.js";
@@ -104,11 +104,14 @@ function montarRevisao(tarefa, arquivo, pessoa, versao, { decisao, motivo, comen
   };
 }
 
-/** Grava uma revisão de `arquivo` (sem conferir a fila de revisão; `nova`: a correção, quando há). */
-async function gravarRevisao(indice, tarefa, pessoa, arquivo, decisao, nova, agora) {
+/**
+ * Grava uma revisão de `arquivo` (sem conferir a fila de revisão; `nova`: a correção, quando há;
+ * `versao`: a que quem chama já calculou, ou null para calcular aqui).
+ */
+async function gravarRevisao(indice, tarefa, pessoa, arquivo, decisao, nova, agora, versao = null) {
   const pasta = indice.pasta;
   const dir = pasta.revisoes(arquivo.partida, tarefa);
-  const versao = await pasta.proximaVersao(dir, arquivo.quadro, pessoa);
+  versao ??= await pasta.proximaVersao(dir, arquivo.quadro, pessoa);
   const rev = validar(TIPOS_DA_TAREFA[tarefa].revisao, montarRevisao(tarefa, arquivo, pessoa, versao, decisao, nova, agora));
   const nome = nomeArquivo(arquivo.quadro, pessoa, versao);
   await pasta.escreverJson(`${dir}/${nome}`, rev);
@@ -123,8 +126,8 @@ async function gravarRevisao(indice, tarefa, pessoa, arquivo, decisao, nova, ago
  */
 export async function salvarRevisao(indice, tarefa, pessoa, arquivo, decisao, { agora = new Date() } = {}) {
   const pasta = indice.pasta;
-  const pendentes = await pendentesRevisao(indice, tarefa, pessoa);
-  if (!pendentes.some((p) => p.arquivo.caminho === arquivo.caminho)) throw new ForaDaFila();
+  // ainda espera revisão (ninguém revisou nesse meio-tempo)? Só a partida do rótulo conta
+  if (!(await revisaoPendente(indice, tarefa, pessoa, arquivo))) throw new ForaDaFila();
   const tipo = TIPOS_DA_TAREFA[tarefa].revisao;
   const dir = pasta.revisoes(arquivo.partida, tarefa);
   const versao = await pasta.proximaVersao(dir, arquivo.quadro, pessoa);
@@ -152,7 +155,7 @@ export async function salvarRevisao(indice, tarefa, pessoa, arquivo, decisao, { 
     );
     nova = nome;
   }
-  const { nome, caminho, revisao } = await gravarRevisao(indice, tarefa, pessoa, arquivo, decisao, nova, agora);
+  const { nome, caminho, revisao } = await gravarRevisao(indice, tarefa, pessoa, arquivo, decisao, nova, agora, versao);
   return { nome, caminho, revisao, correcao: nova };
 }
 

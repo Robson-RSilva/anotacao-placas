@@ -8,6 +8,7 @@ import { carregarEsquemas } from "../nucleo/formatos.js";
 import { Indice } from "../nucleo/indice.js";
 import { Pasta } from "../nucleo/pasta.js";
 import * as armazenamento from "./armazenamento.js";
+import { gravador } from "./gravador.js";
 import { criarRoteador } from "./roteador.js";
 import { local, mensagemDeErro } from "./util.js";
 import * as central from "./vista-central.js";
@@ -198,6 +199,7 @@ window.addEventListener("unhandledrejection", (e) => {
 
 async function iniciar() {
   registrarServiceWorker();
+  gravador.definirAvisoGeral(mostrarErroGeral); // uma gravação por trás que falhou sem a página dela aberta
   try {
     await carregarEsquemas();
   } catch (e) {

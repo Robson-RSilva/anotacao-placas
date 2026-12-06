@@ -131,6 +131,8 @@ textarea { width: 100%; resize: vertical; margin-top: 0.5rem; }
 .pagina-editor .barra { flex: none; }
 .dica { flex: 1; color: var(--sutil); font: 0.85rem ui-monospace, monospace; }
 .tempo, .contagem-barra { color: var(--sutil); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.gravando { color: var(--sutil); font-size: 0.85rem; }
+.gravando.salvando::before { content: "● "; color: var(--aviso, #b8860b); }
 .editor { flex: 1; display: flex; min-height: 0; }
 .tela { flex: 1; position: relative; background: #111; min-width: 0; overflow: hidden; }
 .tela canvas { display: block; cursor: crosshair; touch-action: none; }

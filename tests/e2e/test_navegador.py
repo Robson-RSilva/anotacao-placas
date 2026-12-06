@@ -119,15 +119,23 @@ def _pagina(nav, erros: list[str]):
     return pagina
 
 
+def _tudo_gravado(pagina) -> None:
+    """Espera as gravações por trás (0.18.2): depois de salvar, a próxima imagem entra antes do arquivo."""
+    pagina.wait_for_function("() => !window.gravador || window.gravador.pendentes === 0")
+
+
 def _ler(pagina, caminho: str) -> str:
+    _tudo_gravado(pagina)
     return pagina.evaluate("async (c) => await (await anotacao.pasta.arquivo(c)).text()", caminho)
 
 
 def _listar(pagina, diretorio: str) -> list[str]:
+    _tudo_gravado(pagina)
     return pagina.evaluate("async (d) => (await anotacao.pasta.listar(d)).map((x) => x.nome)", diretorio)
 
 
 def _bytes(pagina, caminho: str) -> bytes:
+    _tudo_gravado(pagina)
     return base64.b64decode(
         pagina.evaluate(
             """async (c) => {
@@ -936,6 +944,7 @@ def test_gerar_lote_de_ouro_na_central(site, navegador, capturas, tmp_path):
 
 def _arquivos(pagina) -> dict[str, bytes]:
     """Todos os arquivos da pasta de trabalho deste navegador: caminho -> conteúdo."""
+    _tudo_gravado(pagina)  # o que ainda está gravando por trás também vai
     lista = pagina.evaluate(
         """async () => {
             const out = [];

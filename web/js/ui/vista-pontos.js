@@ -12,7 +12,8 @@ import { salvarEdicao, salvarRotulo } from "../nucleo/rotulos.js";
 import { ConferenciaAoVivo } from "./conferencia.js";
 import { Mapa } from "./mapa.js";
 import { Marcador, textoCruzamento } from "./marcador.js";
-import { abrirImagem, caixas, escrevendo, esperandoLeitura, parametros, textoDevolvido, textoLiberacao, textoPartiu } from "./tarefa.js";
+import { gravador, mostrarGravacoes } from "./gravador.js";
+import { abrirImagem, avisoQueFica, caixas, escrevendo, esperandoLeitura, limparErro, parametros, textoDevolvido, textoLiberacao, textoPartiu, umClique } from "./tarefa.js";
 import { TempoAtivo } from "./tempo.js";
 import { el, formatarTempo, local, mensagemDeErro, numero } from "./util.js";
 import { vigiar } from "./vigia.js";
@@ -48,6 +49,10 @@ export async function montar(raiz, ctx, sinal) {
   let resultado = null; // depois de um item do teste: {minha, resposta, vendo, tela}
   let vivo = true;
   let primeiraVez = true;
+  // a próxima imagem fica pronta por trás; salvar grava por trás (gravador.js) e ela entra na hora
+  const gravandoAqui = new Set(); // "partida|quadro" dos itens salvos aqui que ainda estão gravando
+  let pronto = null; // {prox, pessoa, img, url}
+  let preparando = null;
   const tempo = new TempoAtivo({ aoTique: (s) => { $("tempo").textContent = formatarTempo(s); } });
   const camera = new ConferenciaAoVivo($("camera"), indice);
 
@@ -139,11 +144,17 @@ export async function montar(raiz, ctx, sinal) {
   }
 
   async function abrirNaTela(proximoItem, pontosIniciais) {
-    const { img, url } = await abrirImagem(pasta, proximoItem);
+    const aberta = await abrirImagem(pasta, proximoItem);
     if (!vivo) {
-      URL.revokeObjectURL(url);
+      URL.revokeObjectURL(aberta.url);
       return false;
     }
+    mostrarNaTela(pontosIniciais, aberta);
+    return true;
+  }
+
+  /** Põe a imagem já aberta na tela, com o marcador (sem esperar nada). */
+  function mostrarNaTela(pontosIniciais, { img, url }) {
     largarMarcador();
     soltarImagem();
     urlImagem = url;
@@ -165,34 +176,18 @@ export async function montar(raiz, ctx, sinal) {
     window.marcador = marcador; // ajuda a depurar e a testar
     $("painel").hidden = false;
     $("vazio").hidden = true;
-    return true;
   }
 
-  async function carregar() {
-    $("erro").textContent = "";
-    // o que está na tela não pode ser salvo para a próxima imagem, nem se ela falhar ao abrir
-    item = null;
-    resultado = null;
-    window.itemPontos = null;
-    if (marcador) marcador.somenteLeitura = true;
-    $("resultado").hidden = true;
-    camera.definirItem(null);
-    const pessoa = ctx.pessoa();
-    if (!pessoa) return mostrarVazio("Digite o seu código na página central.");
-    if (editar) return abrirEdicao(pessoa);
-    if (ver) return verResultado(pessoa);
-    const pedido = proximo(indice, "pontos", pessoa, { treino: pedirTreino });
-    // a primeira leitura da pasta pode demorar numa pasta grande: a tela diz o que está fazendo
-    const prox = primeiraVez ? await esperandoLeitura(pedido, indice, { painel: $("painel"), vazio: $("vazio") }) : await pedido;
-    primeiraVez = false;
-    if (!vivo) return; // a pessoa já saiu da página
-    if (!prox) {
-      const sit = await situacao(indice, "pontos", pessoa);
-      if (pedirTreino) return mostrarVazio("Você já fez todos os itens do gabarito dos pontos.", ["#/gabarito", "Ver os resultados"]);
-      if (!sit.liberado) return mostrarVazio("O gabarito dos pontos acabou antes da liberação: fale com quem coordena.", ["#/gabarito", "Ver os resultados"]);
-      return mostrarVazio("Nada para marcar agora. Uma imagem aparece aqui quando uma partida é importada (ou quando um rótulo seu volta da revisão).");
-    }
-    if (!(await abrirNaTela(prox, prox.inicio))) return;
+  const chaveDe = (x) => `${x.partida}|${x.quadro}`;
+
+  function soltarPronto() {
+    if (pronto) URL.revokeObjectURL(pronto.url);
+    pronto = null;
+  }
+
+  /** Põe na tela um item da fila com a imagem já aberta. */
+  function mostrarItem(prox, pessoa, aberta) {
+    mostrarNaTela(prox.inicio, aberta);
     $("treino").hidden = !prox.treino;
     $("devolvido").hidden = !prox.devolvido;
     if (prox.devolvido) $("devolvido").textContent = textoDevolvido("pontos", prox.devolvido);
@@ -205,6 +200,89 @@ export async function montar(raiz, ctx, sinal) {
     window.itemPontos = { partida: prox.partida, quadro: prox.quadro, treino: prox.treino };
     camera.definirItem(item);
     camera.conferirDepois(marcador.lista());
+  }
+
+  /**
+   * Prepara por trás o item que vem depois do que está na tela (com a imagem aberta), para ele entrar
+   * na hora depois de salvar. Só no caminho normal: o teste do gabarito mostra o resultado, e a edição
+   * volta para a partida.
+   */
+  async function prepararSeguinte() {
+    if (editar || ver || pedirTreino || !item || item.treino || item.edicao) return;
+    const pessoa = item.pessoa;
+    const atualAgora = item;
+    const vez = {};
+    vez.promessa = (async () => {
+      try {
+        const prox = await proximo(indice, "pontos", pessoa, { pular: new Set([...gravandoAqui, chaveDe(atualAgora)]) });
+        if (!vivo || preparando !== vez) return;
+        if (!prox || prox.treino) return soltarPronto();
+        if (pronto && pronto.pessoa === pessoa && chaveDe(pronto.prox) === chaveDe(prox)) return; // já está pronto
+        const aberta = await abrirImagem(pasta, prox);
+        if (!vivo || preparando !== vez) {
+          URL.revokeObjectURL(aberta.url);
+          return;
+        }
+        soltarPronto();
+        pronto = { prox, pessoa, ...aberta };
+      } catch {
+        // a imagem ainda não chegou na pasta: abre (e mostra o erro) quando chegar a vez dela
+      } finally {
+        if (preparando === vez) preparando = null;
+      }
+    })();
+    preparando = vez;
+    return vez.promessa;
+  }
+
+  /** Depois de salvar: o item preparado entra na hora; sem ele, a próxima é procurada como na abertura. */
+  async function abrirSeguinte() {
+    const pessoa = ctx.pessoa();
+    if (!pronto && preparando) await preparando.promessa; // a seguinte ainda abrindo: espera por ela, sem procurar de novo
+    const p = pronto;
+    if (p && p.pessoa === pessoa && !gravandoAqui.has(chaveDe(p.prox))) {
+      pronto = null;
+      resultado = null;
+      $("resultado").hidden = true;
+      mostrarItem(p.prox, pessoa, p);
+      prepararSeguinte();
+      return;
+    }
+    await carregar();
+  }
+
+  async function carregar() {
+    limparErro($("erro"));
+    // o que está na tela não pode ser salvo para a próxima imagem, nem se ela falhar ao abrir
+    item = null;
+    resultado = null;
+    window.itemPontos = null;
+    if (marcador) marcador.somenteLeitura = true;
+    $("resultado").hidden = true;
+    camera.definirItem(null);
+    const pessoa = ctx.pessoa();
+    if (!pessoa) return mostrarVazio("Digite o seu código na página central.");
+    if (editar) return abrirEdicao(pessoa);
+    if (ver) return verResultado(pessoa);
+    soltarPronto();
+    const pedido = proximo(indice, "pontos", pessoa, { treino: pedirTreino, pular: new Set(gravandoAqui) });
+    // a primeira leitura da pasta pode demorar numa pasta grande: a tela diz o que está fazendo
+    const prox = primeiraVez ? await esperandoLeitura(pedido, indice, { painel: $("painel"), vazio: $("vazio") }) : await pedido;
+    primeiraVez = false;
+    if (!vivo) return; // a pessoa já saiu da página
+    if (!prox) {
+      const sit = await situacao(indice, "pontos", pessoa);
+      if (pedirTreino) return mostrarVazio("Você já fez todos os itens do gabarito dos pontos.", ["#/gabarito", "Ver os resultados"]);
+      if (!sit.liberado) return mostrarVazio("O gabarito dos pontos acabou antes da liberação: fale com quem coordena.", ["#/gabarito", "Ver os resultados"]);
+      return mostrarVazio("Nada para marcar agora. Uma imagem aparece aqui quando uma partida é importada (ou quando um rótulo seu volta da revisão).");
+    }
+    const aberta = await abrirImagem(pasta, prox);
+    if (!vivo) {
+      URL.revokeObjectURL(aberta.url);
+      return;
+    }
+    mostrarItem(prox, pessoa, aberta);
+    prepararSeguinte();
   }
 
   const abrirProximo = () => carregar().catch((e) => mostrarVazio(mensagemDeErro(e)));
@@ -339,18 +417,20 @@ export async function montar(raiz, ctx, sinal) {
       $("erro").textContent = "A pessoa escolhida mudou em outra aba; esta é a imagem dela.";
       return;
     }
-    salvando = true;
     const feito = item;
+    const conteudo = {
+      partida: feito.partida,
+      quadro: feito.quadro,
+      largura: feito.largura,
+      altura: feito.altura,
+      partiu_de: feito.partiu_de,
+      segundos_ativos: tempo.segundos(),
+      ...dados,
+    };
+    if (!feito.edicao && !feito.treino) return gravarPorTras(feito, conteudo);
+    // a edição volta para a partida, e o teste mostra o resultado: os dois esperam a gravação
+    salvando = true;
     try {
-      const conteudo = {
-        partida: feito.partida,
-        quadro: feito.quadro,
-        largura: feito.largura,
-        altura: feito.altura,
-        partiu_de: feito.partiu_de,
-        segundos_ativos: tempo.segundos(),
-        ...dados,
-      };
       const { rotulo } = feito.edicao
         ? await salvarEdicao(indice, "pontos", feito.pessoa, conteudo, { base: feito.base })
         : await salvarRotulo(indice, "pontos", feito.pessoa, conteudo);
@@ -358,11 +438,9 @@ export async function montar(raiz, ctx, sinal) {
       ctx.registrarCodigo(feito.pessoa);
       if (feito.edicao) {
         ctx.ir(voltarPara);
-      } else if (feito.treino) {
+      } else {
         const g = (await indice.itensGabarito("pontos")).find((x) => x.id === feito.quadro);
         await mostrarResultado(feito.pessoa, rotulo, g);
-      } else {
-        await abrirProximo();
       }
     } catch (e) {
       if (item) $("erro").textContent = mensagemDeErro(e); // não gravou: dá para tentar de novo
@@ -372,9 +450,35 @@ export async function montar(raiz, ctx, sinal) {
     }
   }
 
+  /** O caminho normal: a imagem seguinte entra na hora, e o rótulo é gravado por trás. */
+  async function gravarPorTras(feito, conteudo) {
+    const chave = chaveDe(feito);
+    item = null; // daqui não se salva de novo esta imagem
+    gravandoAqui.add(chave);
+    gravador.enfileirar({
+      descricao: `o rótulo de ${feito.quadro}`,
+      gravar: async () => {
+        try {
+          await salvarRotulo(indice, "pontos", feito.pessoa, conteudo);
+          ctx.registrarCodigo(feito.pessoa);
+        } finally {
+          gravandoAqui.delete(chave); // gravado (o índice já o vê) ou não (volta a valer na fila)
+        }
+      },
+      aoFalhar: (e) => {
+        if (!vivo) return false; // a página já foi fechada: o aviso vai para a barra de erros
+        avisoQueFica($("erro"), `O rótulo de ${feito.quadro} não foi gravado (${mensagemDeErro(e)}); a imagem volta para a fila.`);
+        if (!item && !resultado) abrirProximo();
+        else prepararSeguinte();
+        return true;
+      },
+    });
+    await abrirSeguinte().catch((e) => mostrarVazio(mensagemDeErro(e)));
+  }
+
   async function salvar() {
     if (!marcador || !item || salvando || resultado || cx.aberta()) return;
-    $("erro").textContent = "";
+    limparErro($("erro"));
     if (marcador.pendente) {
       $("erro").textContent = "Falta dizer qual é o ponto marcado com “?”: clique nele no mapa (ou Esc para cancelar).";
       return;
@@ -403,8 +507,8 @@ export async function montar(raiz, ctx, sinal) {
   };
   window.addEventListener("storage", aoTrocarPessoa, { signal: sinal });
 
-  $("salvar").onclick = salvar;
-  $("descartar").onclick = descartar;
+  $("salvar").onclick = umClique(salvar);
+  $("descartar").onclick = umClique(descartar);
   $("desfazer").onclick = () => marcador?.desfazer();
   const alternarCruzamento = () => {
     if (!marcador || resultado) return;
@@ -460,10 +564,10 @@ export async function montar(raiz, ctx, sinal) {
       else if (k === "v") alternarResposta();
     } else if (k === "s") {
       e.preventDefault();
-      salvar();
+      if (!e.repeat) salvar(); // segurar a tecla não salva as imagens seguintes
     } else if (k === "d") {
       e.preventDefault();
-      descartar();
+      if (!e.repeat) descartar();
     } else if (k === "x") {
       alternarCruzamento();
     } else if (k === "escape") {
@@ -485,14 +589,21 @@ export async function montar(raiz, ctx, sinal) {
   window.addEventListener("keydown", teclas, { signal: sinal });
   window.addEventListener("keyup", teclas, { signal: sinal });
 
+  const pararGravacoes = mostrarGravacoes($("gravando"));
   await abrirProximo();
-  // sem nada na fila, a página confere sozinha se chegou algo (uma partida nova, um devolvido)
-  const vigia = vigiar(ctx, () => !ver && !editar && !item && !salvando && !$("vazio").hidden, abrirProximo);
+  // sem nada na fila, a página confere sozinha se chegou algo (uma partida nova, um devolvido); com uma
+  // imagem na tela, refaz a seguinte (o que outras pessoas marcaram nesse meio-tempo conta)
+  const vigia = vigiar(ctx, () => !ver && !editar, async () => {
+    if (!item && !salvando && !resultado && !$("vazio").hidden) return abrirProximo();
+    if (item) await prepararSeguinte();
+  });
 
   return {
     desmontar() {
       vivo = false;
       vigia.parar();
+      pararGravacoes();
+      soltarPronto();
       window.removeEventListener("keydown", teclas);
       window.removeEventListener("keyup", teclas);
       window.removeEventListener("storage", aoTrocarPessoa);

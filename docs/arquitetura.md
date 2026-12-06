@@ -29,7 +29,14 @@ GitHub Pages (site estático)          navegador de cada pessoa                 
   (`nucleo/indice.js`) lê cada um uma vez por sessão e, depois, só lista as pastas e lê os nomes novos
   (vários de cada vez); os outros arquivos são relidos quando mudam a data de modificação ou o tamanho.
   A mesma leitura pedida duas vezes ao mesmo tempo divide o trabalho, e um arquivo que não abre em 10 s
-  fica de fora como "ainda sincronizando", em vez de prender a página.
+  fica de fora como "ainda sincronizando", em vez de prender a página. A pasta (`nucleo/pasta.js`)
+  guarda as pastas já abertas, em vez de descer desde a raiz a cada leitura.
+- **Confirmar na hora:** nas páginas de marcar, pintar e revisar, o item seguinte fica pronto por trás
+  (com a imagem aberta) enquanto a pessoa trabalha no da tela; ao confirmar, ele entra na hora e a
+  decisão é gravada por trás, uma de cada vez (`ui/gravador.js`, com o aviso "salvando…"/"tudo
+  salvo"). Uma gravação que falha avisa e devolve o item para a fila; fechar a aba com gravação
+  pendente pede confirmação. A revisão confere se o rótulo ainda espera lendo só a partida dele. O
+  teste do gabarito (que mostra o resultado) e a edição pela página da partida esperam a gravação.
 - **Cada pessoa no seu computador:** o que liga quem anota a quem revisa é a pasta sincronizada — um
   arquivo por pessoa e por versão, que o Drive leva de um computador para o outro (ou um .zip, sem
   Drive). As páginas paradas sem nada a fazer (`ui/vigia.js`) conferem a pasta de tempos em tempos e
@@ -101,6 +108,7 @@ GitHub Pages (site estático)          navegador de cada pessoa                 
 | `ui/conferencia.js` | a conferência da câmera nas páginas: o rótulo que vale, a medida do campo guardada, os textos dos avisos e o campo desenhado por cima |
 | `ui/vista-*.js` | as páginas: central, importar, pontos, placas, revisões, gabarito e coordenação |
 | `ui/app.js`, `ui/roteador.js`, `ui/armazenamento.js` | as rotas (`#/pontos`, `#/placas`, …; os endereços da 0.8 e da 0.9 levam às páginas novas), a troca de página que nunca espera a anterior terminar de abrir, e onde fica a pasta (escolhida ou do navegador) |
+| `ui/gravador.js` | as gravações por trás: uma de cada vez, o aviso na tela, a falha que devolve o item, a aba que não fecha com gravação pendente |
 | `ui/vigia.js`, `ui/tempo.js`, `ui/util.js` | pegar o que chega de outros computadores, o tempo ativo, utilidades |
 
 `nucleo/` e as contas de `video/` não dependem da página: rodam no Node (`node --test`) e no worker.

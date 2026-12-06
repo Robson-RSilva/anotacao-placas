@@ -66,7 +66,18 @@ export class PastaMemoria {
     this.filhos = new Map();
   }
 
+  /** Como no navegador: a alça de uma pasta apagada não serve mais (NotFoundError). */
+  _viva() {
+    if (this.removida) throw new ErroDom("NotFoundError", this.name);
+  }
+
+  _remover() {
+    this.removida = true;
+    for (const c of this.filhos.values()) if (c.kind === "directory") c._remover();
+  }
+
   async getDirectoryHandle(nome, { create = false } = {}) {
+    this._viva();
     const f = this.filhos.get(nome);
     if (f) {
       if (f.kind !== "directory") throw new ErroDom("TypeMismatchError", nome);
@@ -79,6 +90,7 @@ export class PastaMemoria {
   }
 
   async getFileHandle(nome, { create = false } = {}) {
+    this._viva();
     const f = this.filhos.get(nome);
     if (f) {
       if (f.kind !== "file") throw new ErroDom("TypeMismatchError", nome);
@@ -91,14 +103,17 @@ export class PastaMemoria {
   }
 
   async *entries() {
+    this._viva();
     for (const par of [...this.filhos.entries()]) yield par;
   }
 
   async removeEntry(nome, { recursive = false } = {}) {
+    this._viva();
     const f = this.filhos.get(nome);
     if (!f) throw new ErroDom("NotFoundError", nome);
     if (f.kind === "directory" && f.filhos.size && !recursive) throw new ErroDom("InvalidModificationError", nome);
     this.filhos.delete(nome);
+    if (f.kind === "directory") f._remover();
   }
 
   async queryPermission() {

@@ -5,6 +5,36 @@ Formato de [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões
 
 ## [Não lançado]
 
+## [0.18.2] - 2026-12-06
+
+Confirmar na hora. Aprovar uma revisão, salvar uma marcação ou uma pintura levava até 30 s numa pasta
+grande antes da próxima imagem aparecer.
+
+### Corrigido
+
+- **A próxima imagem aparece na hora.** Enquanto a pessoa trabalha numa imagem, a página já prepara a
+  seguinte (escolhe o item e abre a imagem, e nas placas a máscara). Ao confirmar, ela entra na hora e a
+  decisão é gravada por trás (`ui/gravador.js`): uma gravação de cada vez, com "salvando…" e "tudo
+  salvo" no alto da página. Na revisão, a fila fica na memória e é relida por trás a cada atualização.
+  Até aqui, cada confirmação esperava gravar o arquivo e reler a pasta inteira duas vezes: uma para
+  conferir se o rótulo ainda esperava revisão e outra para escolher o próximo. Num teste com 10.640
+  arquivos no Chrome, de 0,7–2 s para uns 15 ms na revisão e de 0,4–1,6 s para 10–40 ms na marcação. Por
+  confirmação, o trabalho na pasta caiu de 28 listagens (22 mil itens) e umas 250 consultas para 3 ou 4
+  listagens e umas 15 consultas, todas por trás.
+- **A gravação por trás não perde nada em silêncio.** Se ela falhar, o aviso fica pelo menos 15 s na tela
+  e o item volta para a fila. Se a página que pediu já foi fechada, o aviso vai para a barra de erros.
+  Fechar a aba com gravação pendente pede confirmação.
+- **Conflitos continuam tratados.** A revisão confere, antes de gravar, se outra pessoa já revisou o
+  rótulo — agora lendo só a partida dele, e não todas — e avisa quando a decisão não foi gravada por isso.
+  Na marcação, o próximo item é refeito por trás a cada atualização (o que outras pessoas marcaram nesse
+  meio-tempo conta).
+- O segundo clique de um clique duplo e a tecla segurada não decidem a imagem seguinte.
+- A pasta guarda as pastas já abertas: cada leitura e cada gravação descia desde a raiz (partidas →
+  partida → revisoes → pontos). Uma pasta que sumiu (apagada em outro computador) é aberta de novo.
+- O número da versão da revisão é calculado uma vez só (a pasta das revisões era listada duas vezes).
+- O teste do gabarito, que mostra o resultado, e a edição pela página da partida continuam esperando a
+  gravação, como antes.
+
 ## [0.18.1] - 2026-12-06
 
 A página numa pasta grande. Com milhares de rótulos e revisões, a central ficava em "calculando…" e,
